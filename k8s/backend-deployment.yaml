@@ -1,0 +1,163 @@
+# ============================================================================
+# KUBERNETES DEPLOYMENT — Backend (Node.js/Express API)
+# ============================================================================
+#
+# WHAT IS A DEPLOYMENT?
+# A Deployment tells Kubernetes: "I want X copies of this container running
+# at all times." If a container crashes, Kubernetes automatically restarts it.
+#
+# KEY CONCEPT: Declarative vs Imperative
+#   - Imperative: "Start 2 containers" (you tell it WHAT TO DO)
+#   - Declarative: "I want 2 containers running" (you tell it the DESIRED STATE)
+#   Kubernetes uses the declarative approach — you describe what you WANT,
+#   and Kubernetes figures out how to make it happen.
+#
+# HOW TO APPLY:
+#   kubectl apply -f k8s/backend-deployment.yaml
+#
+# HOW TO CHECK STATUS:
+#   kubectl get deployments
+#   kubectl get pods
+#   kubectl describe deployment backend
+#
+# ============================================================================
+
+# Every Kubernetes resource file starts with these 4 fields:
+apiVersion: apps/v1         # API version — "apps/v1" is used for Deployments
+kind: Deployment            # What type of resource this is
+metadata:                   # Information ABOUT this resource
+  name: backend             # Unique name for this Deployment
+  labels:                   # Key-value pairs for organizing/filtering resources
+    app: pipeline-builder   # "This belongs to the pipeline-builder application"
+    tier: backend            # "This is the backend tier"
+
+# "spec" defines the DESIRED STATE
+spec:
+  # --------------------------------------------------------------------------
+  # REPLICAS — How many identical pods (containers) should run?
+  # --------------------------------------------------------------------------
+  # 2 replicas means Kubernetes will always maintain 2 running copies.
+  # If one crashes, K8s automatically starts a replacement.
+  # This provides:
+  #   - HIGH AVAILABILITY: If one pod dies, the other handles requests
+  #   - LOAD BALANCING: Requests are distributed across pods
+  #   - ZERO-DOWNTIME UPDATES: Pods are updated one at a time (rolling update)
+  # --------------------------------------------------------------------------
+  replicas: 2
+
+  # --------------------------------------------------------------------------
+  # SELECTOR — How does the Deployment find its pods?
+  # --------------------------------------------------------------------------
+  # Kubernetes uses labels to connect Deployments to Pods.
+  # The Deployment manages ALL pods with labels matching this selector.
+  # This MUST match the labels in spec.template.metadata.labels below.
+  # --------------------------------------------------------------------------
+  selector:
+    matchLabels:
+      app: pipeline-builder
+      tier: backend
+
+  # --------------------------------------------------------------------------
+  # STRATEGY — How should updates be rolled out?
+  # --------------------------------------------------------------------------
+  # RollingUpdate (default): Replace pods one at a time
+  #   maxSurge: 1       → Allow 1 extra pod during update (total = 3 briefly)
+  #   maxUnavailable: 0  → Never have fewer than 2 pods (zero downtime)
+  # --------------------------------------------------------------------------
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  # --------------------------------------------------------------------------
+  # TEMPLATE — Blueprint for each pod
+  # --------------------------------------------------------------------------
+  # Every pod created by this Deployment will look exactly like this template.
+  # Think of it as a "cookie cutter" — same shape every time.
+  # --------------------------------------------------------------------------
+  template:
+    metadata:
+      labels:             # Pods get these labels (must match selector above)
+        app: pipeline-builder
+        tier: backend
+    spec:
+      containers:
+        - name: backend-api    # Name of the container inside the pod
+          # ----------------------------------------------------------------
+          # IMAGE — Which Docker image to run
+          # ----------------------------------------------------------------
+          # "pipeline-backend:latest" refers to a locally built image.
+          # In production, this would be: your-registry.com/pipeline-backend:v1.0
+          #
+          # For Minikube:
+          #   1. Run: eval $(minikube docker-env)
+          #   2. Build: docker build -t pipeline-backend:latest ./backend
+          #   3. The image is now available inside Minikube's Docker daemon
+          # ----------------------------------------------------------------
+          image: pipeline-backend:latest
+          imagePullPolicy: IfNotPresent  # Don't pull from registry; use local
+
+          # Ports exposed by this container
+          ports:
+            - containerPort: 8000
+              protocol: TCP
+
+          # ----------------------------------------------------------------
+          # ENVIRONMENT VARIABLES — Configuration passed to the app
+          # ----------------------------------------------------------------
+          # envFrom loads ALL variables from a ConfigMap (see configmap.yaml)
+          # This keeps config separate from deployment definitions.
+          # ----------------------------------------------------------------
+          envFrom:
+            - configMapRef:
+                name: pipeline-config
+
+          # ----------------------------------------------------------------
+          # RESOURCE LIMITS — Prevent one container from eating all resources
+          # ----------------------------------------------------------------
+          # requests: Minimum guaranteed resources (K8s reserves these)
+          # limits:   Maximum allowed resources (K8s kills container if exceeded)
+          #
+          # "128Mi" = 128 Megabytes of RAM
+          # "250m"  = 250 millicores = 0.25 CPU cores (25% of one core)
+          # ----------------------------------------------------------------
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "100m"
+            limits:
+              memory: "128Mi"
+              cpu: "250m"
+
+          # ----------------------------------------------------------------
+          # READINESS PROBE — Is the container ready to receive traffic?
+          # ----------------------------------------------------------------
+          # Kubernetes checks this endpoint periodically.
+          # If it fails, the pod is REMOVED from the Service (no traffic sent).
+          # Once it passes again, the pod is added back.
+          #
+          # initialDelaySeconds: Wait 5s after start before first check
+          # periodSeconds: Check every 10 seconds
+          # ----------------------------------------------------------------
+          readinessProbe:
+            httpGet:
+              path: /             # Our health check endpoint returns {Ping: "Pong"}
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          # ----------------------------------------------------------------
+          # LIVENESS PROBE — Is the container still alive?
+          # ----------------------------------------------------------------
+          # If this fails 3 times (failureThreshold), K8s KILLS and RESTARTS
+          # the container. This catches cases where the app is running but
+          # stuck (deadlocked, out of memory, etc.)
+          # ----------------------------------------------------------------
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3

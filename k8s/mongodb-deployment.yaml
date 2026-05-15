@@ -1,0 +1,109 @@
+# ============================================================================
+# KUBERNETES DEPLOYMENT — MongoDB Database
+# ============================================================================
+#
+# IMPORTANT: In production, you'd use a StatefulSet for databases (not a
+# Deployment) because StatefulSets guarantee:
+#   - Stable network identities
+#   - Ordered startup/shutdown
+#   - Persistent storage that follows the pod
+#
+# For local development with Minikube, a Deployment is simpler and works fine.
+#
+# HOW TO APPLY:
+#   kubectl apply -f k8s/mongodb-deployment.yaml
+#
+# HOW TO CONNECT:
+#   kubectl port-forward svc/mongodb-service 27017:27017
+#   Then connect with: mongosh mongodb://localhost:27017
+#
+# ============================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb
+  labels:
+    app: pipeline-builder
+    tier: database
+spec:
+  replicas: 1               # Only 1 database instance (no replication)
+  selector:
+    matchLabels:
+      app: pipeline-builder
+      tier: database
+
+  template:
+    metadata:
+      labels:
+        app: pipeline-builder
+        tier: database
+    spec:
+      containers:
+        - name: mongodb
+          image: mongo:7           # Official MongoDB 7 image from Docker Hub
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 27017   # MongoDB's default port
+              protocol: TCP
+
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+
+          # ----------------------------------------------------------------
+          # VOLUME MOUNT — Connect the container to persistent storage
+          # ----------------------------------------------------------------
+          # volumeMounts tells the container WHERE to mount the volume.
+          # /data/db is MongoDB's default data directory.
+          # ----------------------------------------------------------------
+          volumeMounts:
+            - name: mongo-storage
+              mountPath: /data/db
+
+      # ----------------------------------------------------------------
+      # VOLUMES — Define the storage to attach
+      # ----------------------------------------------------------------
+      # PersistentVolumeClaim (PVC) requests storage from the cluster.
+      # Think of it like asking the cloud provider: "Give me 1GB of disk"
+      #
+      # The PVC is defined inline here for simplicity. In production,
+      # you'd create a separate PVC YAML file.
+      # ----------------------------------------------------------------
+      volumes:
+        - name: mongo-storage
+          persistentVolumeClaim:
+            claimName: mongo-pvc
+
+---
+# ============================================================================
+# PERSISTENT VOLUME CLAIM (PVC) — Request storage for MongoDB
+# ============================================================================
+#
+# WHAT IS A PVC?
+# A PVC is a request for storage — like filling out a requisition form.
+# Kubernetes finds (or creates) a PersistentVolume (PV) that satisfies
+# the request and binds them together.
+#
+# In Minikube, the storage is just a directory on your machine.
+# In cloud providers (AWS, GCP, Azure), it becomes a real disk (EBS, SSD).
+#
+# ============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-pvc
+  labels:
+    app: pipeline-builder
+    tier: database
+spec:
+  accessModes:
+    - ReadWriteOnce          # Only one pod can read/write at a time
+  resources:
+    requests:
+      storage: 1Gi           # Request 1 Gigabyte of storage

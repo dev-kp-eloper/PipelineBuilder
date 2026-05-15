@@ -1,0 +1,56 @@
+# ============================================================================
+# .gitignore — Pipeline Builder (Root)
+# ============================================================================
+# This file tells Git which files and directories to ignore.
+# Ignored files won't be tracked, committed, or pushed to GitHub.
+# ============================================================================
+
+# ---- Node.js Dependencies ----
+# Each service has its own node_modules/ installed via npm ci
+node_modules/
+
+# ---- Build Outputs ----
+frontend/build/
+dist/
+
+# ---- Environment Variables ----
+# NEVER commit secrets (API keys, passwords, tokens) to Git!
+# Use .env files locally and environment variables in Docker/K8s
+.env
+.env.local
+.env.*.local
+
+# ---- Docker ----
+# Docker Compose creates these temporary files
+docker-compose.override.yml
+
+# ---- IDE / Editor Files ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---- OS Files ----
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---- Python (legacy backend) ----
+__pycache__/
+venv/
+*.pyc
+
+# ---- Test Coverage ----
+coverage/
+*.lcov
+
+# ---- Logs ----
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---- Package Manager Locks (keep only the one you use) ----
+# We use npm, so we keep package-lock.json and ignore yarn.lock
+yarn.lock

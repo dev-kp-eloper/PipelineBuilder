@@ -1,0 +1,53 @@
+# ============================================================================
+# .dockerignore — Backend
+# ============================================================================
+#
+# WHAT IS .dockerignore?
+# When you run "docker build", Docker sends ALL files in the current directory
+# (called the "build context") to the Docker daemon. This file tells Docker
+# which files to SKIP.
+#
+# WHY IT MATTERS:
+#   - node_modules/ can be 200MB+ → sending it to Docker wastes time
+#   - We run "npm ci" inside the container anyway, so we don't need host modules
+#   - Excluding files = faster builds + smaller images + better security
+#
+# FORMAT: Same as .gitignore — one pattern per line, # for comments
+# ============================================================================
+
+# Node.js dependencies — we install fresh inside the container
+node_modules
+
+# Python virtual environment (from the legacy main.py setup)
+venv
+__pycache__
+
+# Test files — not needed in production
+*.test.js
+
+# Git history — not needed in the container
+.git
+.gitignore
+
+# IDE and OS files
+.DS_Store
+*.swp
+*.swo
+.vscode
+.idea
+
+# Environment files — secrets should come from Docker env vars, not files
+.env
+.env.*
+
+# Documentation — not needed in runtime container
+*.md
+*.pdf
+
+# npm debug logs
+npm-debug.log*
+
+# Docker files themselves (prevent recursive copying)
+Dockerfile
+.dockerignore
+docker-compose.yml

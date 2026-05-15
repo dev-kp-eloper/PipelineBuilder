@@ -1,0 +1,137 @@
+# ============================================================================
+# DOCKER COMPOSE — Pipeline Builder Full Stack
+# ============================================================================
+#
+# WHAT IS DOCKER COMPOSE?
+# Docker Compose lets you define and run MULTIPLE containers as one unit.
+# Instead of running "docker run" three separate times for frontend, backend,
+# and database, you run ONE command: docker-compose up
+#
+# HOW TO USE:
+#   Start all services:     docker-compose up --build
+#   Start in background:    docker-compose up --build -d
+#   Stop all services:      docker-compose down
+#   Stop & remove volumes:  docker-compose down -v
+#   View logs:              docker-compose logs -f
+#   View specific logs:     docker-compose logs -f backend
+#
+# ============================================================================
+
+# ============================================================================
+# SERVICES — Each service becomes one running container
+# ============================================================================
+services:
+
+  # --------------------------------------------------------------------------
+  # FRONTEND — React Application served by Nginx
+  # --------------------------------------------------------------------------
+  frontend:
+    # "build" tells Docker Compose to build an image from a Dockerfile
+    # instead of pulling a pre-built image from Docker Hub
+    build:
+      context: ./frontend        # Path to the build context (where Dockerfile is)
+      dockerfile: Dockerfile     # Which Dockerfile to use (default name)
+
+    # Map host port 3000 to container port 80
+    # You'll access the frontend at http://localhost:3000
+    ports:
+      - "3000:80"
+
+    # "depends_on" ensures the backend starts BEFORE the frontend
+    # NOTE: This only waits for the container to START, not for the app
+    # to be READY. For production, you'd use healthchecks.
+    depends_on:
+      - backend
+
+    # Which networks this container joins
+    networks:
+      - pipeline-network
+
+    # Restart policy — "unless-stopped" means:
+    #   - Restart if the container crashes
+    #   - Don't restart if YOU manually stop it
+    #   - Restart on Docker daemon restart
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # BACKEND — Node.js/Express API
+  # --------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    # Map host port 8000 to container port 8000
+    ports:
+      - "8000:8000"
+
+    # Environment variables passed INTO the container
+    # These are available in Node.js via process.env.VARIABLE_NAME
+    environment:
+      - NODE_ENV=production
+      - PORT=8000
+      # MongoDB connection string — "mongodb" is the service name below
+      # Docker creates DNS entries so containers can find each other by name
+      - MONGO_URI=mongodb://mongodb:27017/pipeline-builder
+
+    # Start backend after MongoDB is running
+    depends_on:
+      - mongodb
+
+    networks:
+      - pipeline-network
+
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # MONGODB — Database (for future features like saving pipelines)
+  # --------------------------------------------------------------------------
+  mongodb:
+    # "image" pulls a pre-built image from Docker Hub
+    # We don't need to build MongoDB ourselves — the official image is perfect
+    image: mongo:7
+
+    ports:
+      - "27017:27017"
+
+    # VOLUMES — Persistent data storage
+    # Without a volume, all data is LOST when the container stops!
+    # Named volumes survive container restarts and removals.
+    #
+    # Format: volume_name:container_path
+    # "mongo-data" is defined in the top-level "volumes:" section below
+    # "/data/db" is where MongoDB stores its data files
+    volumes:
+      - mongo-data:/data/db
+
+    networks:
+      - pipeline-network
+
+    restart: unless-stopped
+
+# ============================================================================
+# NETWORKS — Communication channels between containers
+# ============================================================================
+# By default, Docker Compose creates a network for all services.
+# Defining it explicitly gives us more control and makes it self-documenting.
+#
+# Containers on the same network can talk to each other using service names:
+#   - frontend → http://backend:8000 (via Nginx proxy)
+#   - backend  → mongodb://mongodb:27017
+#
+# Containers on different networks CANNOT communicate (security isolation).
+# ============================================================================
+networks:
+  pipeline-network:
+    driver: bridge    # "bridge" is the default Docker network type for local
+
+# ============================================================================
+# VOLUMES — Persistent storage that survives container restarts
+# ============================================================================
+# Named volumes are managed by Docker. They persist data even if you
+# remove containers. To see all volumes: docker volume ls
+# To delete: docker volume rm pipeline-builder_mongo-data
+# ============================================================================
+volumes:
+  mongo-data:
+    driver: local     # Stores data on the host filesystem (managed by Docker)

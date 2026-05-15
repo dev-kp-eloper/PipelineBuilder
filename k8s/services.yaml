@@ -1,0 +1,124 @@
+# ============================================================================
+# KUBERNETES SERVICES — Network Access for Pods
+# ============================================================================
+#
+# WHAT IS A SERVICE?
+# Pods are temporary — they can be created, destroyed, and replaced.
+# Each pod gets a random IP address that changes on restart.
+#
+# A Service provides a STABLE endpoint (IP + DNS name) that always points
+# to the right pods, no matter how many there are or which IPs they have.
+#
+# ANALOGY: A Service is like a phone number for a call center.
+# You dial ONE number, and it routes you to any available agent (pod).
+# If an agent leaves or a new one joins, the phone number stays the same.
+#
+# SERVICE TYPES:
+#   ClusterIP   → Internal only (other pods can access, but not the internet)
+#   NodePort    → Exposes on each Node's IP at a static port (30000-32767)
+#   LoadBalancer → Creates an external load balancer (cloud providers only)
+#
+# HOW TO APPLY:
+#   kubectl apply -f k8s/services.yaml
+#
+# HOW TO CHECK:
+#   kubectl get services
+#   kubectl describe service frontend-service
+#
+# ============================================================================
+
+
+# --------------------------------------------------------------------------
+# BACKEND SERVICE — Internal access for the backend API
+# --------------------------------------------------------------------------
+# Type: ClusterIP (internal only)
+# The frontend Nginx proxy connects to this service to reach the backend.
+# External users should NOT access the backend directly — they go through
+# the frontend's Nginx reverse proxy.
+# --------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  labels:
+    app: pipeline-builder
+    tier: backend
+spec:
+  type: ClusterIP           # Only accessible within the cluster
+
+  # "selector" determines WHICH pods this service routes traffic to
+  # It matches pods with these labels (from backend-deployment.yaml)
+  selector:
+    app: pipeline-builder
+    tier: backend
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000             # Port the service listens on
+      targetPort: 8000       # Port the container listens on
+
+---
+# --------------------------------------------------------------------------
+# FRONTEND SERVICE — External access to the React app
+# --------------------------------------------------------------------------
+# Type: NodePort
+# This makes the frontend accessible from outside the cluster.
+#
+# In Minikube, use:  minikube service frontend-service
+# This opens your browser to the correct URL automatically!
+#
+# In production on a cloud provider, you'd use type: LoadBalancer
+# which creates a real load balancer with a public IP.
+# --------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+  labels:
+    app: pipeline-builder
+    tier: frontend
+spec:
+  type: NodePort             # Accessible from outside the cluster
+
+  selector:
+    app: pipeline-builder
+    tier: frontend
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80               # Service port
+      targetPort: 80          # Container port (Nginx)
+      nodePort: 30080         # Fixed external port (access via localhost:30080)
+      # nodePort range is 30000-32767
+
+---
+# --------------------------------------------------------------------------
+# MONGODB SERVICE — Internal database access
+# --------------------------------------------------------------------------
+# Type: ClusterIP (internal only)
+# Only the backend pods need to connect to MongoDB.
+# The DNS name "mongodb-service" resolves inside the cluster.
+#
+# Backend connects with: mongodb://mongodb-service:27017/pipeline-builder
+# --------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-service
+  labels:
+    app: pipeline-builder
+    tier: database
+spec:
+  type: ClusterIP
+
+  selector:
+    app: pipeline-builder
+    tier: database
+
+  ports:
+    - name: mongodb
+      protocol: TCP
+      port: 27017
+      targetPort: 27017

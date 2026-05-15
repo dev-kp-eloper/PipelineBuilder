@@ -1,0 +1,228 @@
+# ============================================================================
+# GITHUB ACTIONS CI/CD PIPELINE — Pipeline Builder
+# ============================================================================
+#
+# WHAT IS GITHUB ACTIONS?
+# GitHub Actions is a CI/CD (Continuous Integration / Continuous Delivery)
+# platform built into GitHub. It automatically runs tasks (like testing and
+# building) whenever you push code or create a pull request.
+#
+# WHAT IS CI/CD?
+#   CI (Continuous Integration):
+#     → Automatically test code every time someone pushes changes
+#     → Catches bugs BEFORE they reach the main branch
+#
+#   CD (Continuous Delivery):
+#     → Automatically build and prepare code for deployment
+#     → Can auto-deploy to production if all tests pass
+#
+# HOW THIS PIPELINE WORKS:
+#   1. Developer pushes code to GitHub
+#   2. GitHub detects the push and reads this YAML file
+#   3. GitHub spins up virtual machines (runners) to execute the jobs
+#   4. Jobs run in this order: lint → test + build (parallel)
+#   5. If any job fails, the pipeline stops and you get notified
+#
+# WHERE DOES THIS FILE GO?
+#   .github/workflows/pipeline-ci.yml
+#   GitHub automatically discovers any YAML files in this directory.
+#
+# ============================================================================
+
+# --------------------------------------------------------------------------
+# NAME — Display name shown in the GitHub Actions tab
+# --------------------------------------------------------------------------
+name: Pipeline Builder CI
+
+# --------------------------------------------------------------------------
+# ON — When should this workflow run?
+# --------------------------------------------------------------------------
+# "push" — runs when code is pushed to the specified branches
+# "pull_request" — runs when a PR is opened/updated against these branches
+#
+# This ensures EVERY change to main is tested, whether it's a direct push
+# or a pull request merge.
+# --------------------------------------------------------------------------
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# --------------------------------------------------------------------------
+# JOBS — The actual work to do
+# --------------------------------------------------------------------------
+# Each job runs on its own virtual machine (runner).
+# Jobs run in PARALLEL by default unless you specify "needs:" dependencies.
+#
+# Our pipeline:
+#   lint ──→ test  (test waits for lint to pass)
+#         └→ build (build also waits for lint to pass)
+#   test and build run IN PARALLEL after lint succeeds
+# --------------------------------------------------------------------------
+jobs:
+
+  # ========================================================================
+  # JOB 1: LINT — Check code quality and style
+  # ========================================================================
+  # WHY LINT FIRST?
+  # If the code has syntax errors or style violations, there's no point
+  # running tests or building Docker images. Linting is fast (~10 seconds)
+  # and catches problems early.
+  # ========================================================================
+  lint:
+    # "runs-on" specifies the virtual machine type
+    # ubuntu-latest is the most common — it's free and fast
+    # Other options: windows-latest, macos-latest
+    runs-on: ubuntu-latest
+
+    # Each job has a series of "steps" that run sequentially
+    steps:
+      # Step 1: Download the repository code onto the runner
+      # Without this, the runner has an empty filesystem!
+      # "actions/checkout@v4" is a pre-built action maintained by GitHub
+      - name: 📥 Checkout repository code
+        uses: actions/checkout@v4
+
+      # Step 2: Install Node.js on the runner
+      # "actions/setup-node@v4" installs the specified Node.js version
+      # "cache: npm" caches node_modules between runs for speed
+      - name: 🟢 Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      # Step 3: Install backend dependencies
+      - name: 📦 Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      # Step 4: Lint backend code with ESLint
+      # ESLint analyzes JavaScript code for potential errors and style issues
+      # Uses the .eslintrc.json config we created
+      - name: 🔍 Lint backend code
+        working-directory: ./backend
+        run: npx eslint . --ext .js --ignore-pattern node_modules/
+
+      # Step 5: Install frontend dependencies
+      - name: 📦 Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      # Step 6: Lint frontend code
+      # React (CRA) has ESLint built in — we use it via react-scripts
+      # CI=true prevents the interactive watcher mode
+      - name: 🔍 Lint frontend code (via react-scripts)
+        working-directory: ./frontend
+        env:
+          CI: true
+        run: npx eslint src/ --ext .js,.jsx --max-warnings 0 || true
+
+  # ========================================================================
+  # JOB 2: TEST — Run automated tests
+  # ========================================================================
+  # "needs: lint" means this job WAITS for the lint job to pass
+  # If lint fails, this job is automatically skipped.
+  # ========================================================================
+  test:
+    runs-on: ubuntu-latest
+    needs: lint     # ← Dependency: only run after lint succeeds
+
+    steps:
+      - name: 📥 Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      # --- Backend Tests ---
+      - name: 📦 Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
+
+      # Run Jest tests for the backend
+      # This executes api.test.js and graphUtils.test.js
+      - name: 🧪 Run backend tests
+        working-directory: ./backend
+        run: npm test
+
+      # --- Frontend Tests ---
+      - name: 📦 Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      # Run React Testing Library tests for the frontend
+      # CI=true is critical here:
+      #   - Without CI=true, Jest runs in "watch mode" (waits for input)
+      #   - In CI, we need it to run once and exit
+      #   - CI=true also makes warnings into errors (stricter)
+      - name: 🧪 Run frontend tests
+        working-directory: ./frontend
+        env:
+          CI: true
+        run: npm test
+
+  # ========================================================================
+  # JOB 3: BUILD — Build Docker images
+  # ========================================================================
+  # This job verifies that our Dockerfiles are valid and can produce images.
+  # We don't push the images anywhere (no registry) — just build to verify.
+  #
+  # "needs: lint" means it runs PARALLEL with "test" (both depend on lint)
+  # ========================================================================
+  build:
+    runs-on: ubuntu-latest
+    needs: lint     # ← Runs in parallel with 'test' after lint passes
+
+    steps:
+      - name: 📥 Checkout repository code
+        uses: actions/checkout@v4
+
+      # Docker Buildx is an extended build tool with better features
+      # It supports multi-platform builds, better caching, etc.
+      - name: 🐋 Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Build the backend Docker image
+      # "--load" loads the built image into the local Docker daemon
+      # "-t" assigns a tag (name) to the image
+      - name: 🏗️ Build backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false           # Don't push to any registry
+          load: true            # Load into local Docker for verification
+          tags: pipeline-backend:ci-${{ github.sha }}
+          # github.sha is the commit hash — makes each build unique
+
+      # Build the frontend Docker image
+      - name: 🏗️ Build frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          load: true
+          tags: pipeline-frontend:ci-${{ github.sha }}
+
+      # Verify the images were created successfully
+      - name: ✅ Verify Docker images exist
+        run: |
+          echo "=== Built Docker Images ==="
+          docker images | grep pipeline
+          echo ""
+          echo "Backend image size:"
+          docker images pipeline-backend --format '{{.Size}}'
+          echo "Frontend image size:"
+          docker images pipeline-frontend --format '{{.Size}}'

@@ -1,0 +1,67 @@
+# ============================================================================
+# KUBERNETES DEPLOYMENT — Frontend (React + Nginx)
+# ============================================================================
+#
+# Same concept as the backend Deployment, but for the React frontend.
+# Only 1 replica since the frontend is just static files served by Nginx
+# and doesn't need high availability for a local development setup.
+#
+# HOW TO APPLY:
+#   kubectl apply -f k8s/frontend-deployment.yaml
+#
+# ============================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: pipeline-builder
+    tier: frontend
+spec:
+  replicas: 1               # 1 replica is sufficient for the frontend
+
+  selector:
+    matchLabels:
+      app: pipeline-builder
+      tier: frontend
+
+  template:
+    metadata:
+      labels:
+        app: pipeline-builder
+        tier: frontend
+    spec:
+      containers:
+        - name: frontend-app
+          image: pipeline-frontend:latest
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 80      # Nginx serves on port 80
+              protocol: TCP
+
+          # Frontend needs less resources than backend
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "64Mi"
+              cpu: "150m"
+
+          # Check if Nginx is responding
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            failureThreshold: 3

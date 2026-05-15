@@ -1,0 +1,65 @@
+# ============================================================================
+# KUBERNETES CONFIGMAP — Centralized Configuration
+# ============================================================================
+#
+# WHAT IS A CONFIGMAP?
+# A ConfigMap stores non-sensitive configuration data as key-value pairs.
+# Instead of hardcoding values in your Deployment YAML or source code,
+# you put them in a ConfigMap and reference them.
+#
+# WHY USE CONFIGMAPS?
+#   1. SEPARATION OF CONCERNS: Config is separate from application code
+#   2. REUSABILITY: Multiple deployments can share the same config
+#   3. EASY UPDATES: Change config without rebuilding Docker images
+#   4. ENVIRONMENT FLEXIBILITY: Different ConfigMaps for dev/staging/prod
+#
+# CONFIGMAP vs SECRETS:
+#   - ConfigMap: Non-sensitive data (URLs, ports, feature flags)
+#   - Secret:    Sensitive data (passwords, API keys, tokens)
+#   Secrets are base64 encoded and can be encrypted at rest.
+#
+# HOW TO APPLY:
+#   kubectl apply -f k8s/configmap.yaml
+#
+# HOW TO VIEW:
+#   kubectl get configmaps
+#   kubectl describe configmap pipeline-config
+#
+# ============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pipeline-config
+  labels:
+    app: pipeline-builder
+data:
+  # --------------------------------------------------------------------------
+  # Application Environment
+  # --------------------------------------------------------------------------
+  NODE_ENV: "production"
+
+  # --------------------------------------------------------------------------
+  # Backend Configuration
+  # --------------------------------------------------------------------------
+  PORT: "8000"
+
+  # --------------------------------------------------------------------------
+  # MongoDB Connection String
+  # --------------------------------------------------------------------------
+  # "mongodb-service" is the Kubernetes Service name (see services.yaml)
+  # Kubernetes DNS resolves it to the correct pod IP automatically.
+  #
+  # Format: mongodb://HOST:PORT/DATABASE_NAME
+  # --------------------------------------------------------------------------
+  MONGO_URI: "mongodb://mongodb-service:27017/pipeline-builder"
+
+  # --------------------------------------------------------------------------
+  # Frontend API URL (used if the frontend needs to know the backend URL)
+  # --------------------------------------------------------------------------
+  API_BASE_URL: "http://backend-service:8000"
+
+  # --------------------------------------------------------------------------
+  # CORS Configuration
+  # --------------------------------------------------------------------------
+  CORS_ORIGIN: "http://localhost:3000"

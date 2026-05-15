@@ -1,0 +1,44 @@
+# ============================================================================
+# .dockerignore — Frontend
+# ============================================================================
+#
+# Same concept as the backend .dockerignore:
+# Prevents large/unnecessary files from being sent to the Docker daemon.
+#
+# ESPECIALLY important here because node_modules for a React project
+# can easily be 500MB+!
+# ============================================================================
+
+# Dependencies — installed fresh inside the container
+node_modules
+
+# Previous build output — we build fresh inside the container
+build
+
+# Git history
+.git
+.gitignore
+
+# IDE and OS files
+.DS_Store
+*.swp
+*.swo
+.vscode
+.idea
+
+# Environment files
+.env
+.env.*
+
+# Test files — not needed for production build
+*.test.js
+setupTests.js
+coverage
+
+# Documentation
+*.md
+
+# Docker files themselves
+Dockerfile
+.dockerignore
+docker-compose.yml
