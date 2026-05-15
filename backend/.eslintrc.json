@@ -1,9 +1,5 @@
 {
-  "// WHAT IS ESLINT?": "ESLint is a tool that analyzes your JavaScript code to find problems. It catches bugs, enforces style rules, and improves code quality — all without running the code.",
-  "// WHY THIS FILE?": "The GitHub Actions CI pipeline runs ESLint as part of the 'lint' job. This config tells ESLint which rules to use for the backend.",
-
   "env": {
-    "// env": "Tells ESLint what global variables are available (so it doesn't flag them as 'undefined')",
     "node": true,
     "jest": true,
     "es2021": true
@@ -18,7 +14,6 @@
   },
 
   "rules": {
-    "// rules": "Custom rule overrides. 'warn' shows a warning, 'error' fails the build, 'off' disables the rule.",
     "no-unused-vars": ["warn", { "argsIgnorePattern": "^_|next|req|res" }],
     "no-console": "off"
   }
