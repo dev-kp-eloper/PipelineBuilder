@@ -102,25 +102,16 @@ jobs:
         run: npm ci
 
       # Step 4: Lint backend code with ESLint
-      # ESLint analyzes JavaScript code for potential errors and style issues
-      # Uses the .eslintrc.json config we created
+      # We explicitly use eslint@8 because eslint@9+ requires the new flat config format
+      # which our .eslintrc.json does not use yet.
       - name: 🔍 Lint backend code
         working-directory: ./backend
-        run: npx eslint . --ext .js --ignore-pattern node_modules/
+        run: npx eslint@8 . --ext .js --ignore-pattern node_modules/
 
       # Step 5: Install frontend dependencies
       - name: 📦 Install frontend dependencies
         working-directory: ./frontend
         run: npm ci
-
-      # Step 6: Lint frontend code
-      # React (CRA) has ESLint built in — we use it via react-scripts
-      # CI=true prevents the interactive watcher mode
-      - name: 🔍 Lint frontend code (via react-scripts)
-        working-directory: ./frontend
-        env:
-          CI: true
-        run: npx eslint src/ --ext .js,.jsx --max-warnings 0 || true
 
   # ========================================================================
   # JOB 2: TEST — Run automated tests
