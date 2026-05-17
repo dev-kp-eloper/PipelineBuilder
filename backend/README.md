@@ -121,4 +121,4 @@ const PORT = 3002; // or another available port
 Then update the frontend to match the new port in `submit.js`.
 
 ### Dependencies Not Installed
-Run `npm install` in the backend directory to ensure all dependencies are installed.
+Run `npm install` in the backend directory to ensure all dependencies are installed. 
